@@ -131,14 +131,29 @@ final class CustomTouchView: UIButton {
     init(_ definition: CustomTouchButton, activate: @escaping (UIKeyModifierFlags) -> Void = { _ in },
          send: @escaping (UUID,[Int],Bool,UIKeyModifierFlags)->Void) {
         self.definition=definition; self.send=send; self.activate=activate; super.init(frame:.zero)
-        setTitle(definition.name,for:.normal);setTitleColor(.systemYellow,for:.selected);backgroundColor=UIColor.black.withAlphaComponent(0.4)
-        layer.borderColor=UIColor.white.withAlphaComponent(0.6).cgColor;layer.borderWidth=1;layer.cornerRadius=6
+        setTitle(definition.name,for:.normal)
+        setTitleColor(UIColor.white.withAlphaComponent(0.95),for:.normal)
+        setTitleColor(.systemYellow,for:.selected)
+        titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
         titleLabel?.adjustsFontSizeToFitWidth=true;titleLabel?.minimumScaleFactor=0.4
+        layer.cornerRadius=10
+        layer.cornerCurve = .continuous
+        layer.borderWidth=1
+        updateVisualState()
         accessibilityIdentifier="custom-touch-\(definition.id)"
         addTarget(self,action:#selector(down(_:event:)),for:.touchDown)
         addTarget(self,action:#selector(up(_:event:)),for:.touchUpInside)
         addTarget(self,action:#selector(outside(_:event:)),for:.touchUpOutside)
         addTarget(self,action:#selector(cancelled),for:.touchCancel)
+    }
+    private func updateVisualState() {
+        let activeHighlight = touchStarted || buttonHeld || isSelected
+        backgroundColor = UIColor(red: 18.0/255.0, green: 20.0/255.0, blue: 26.0/255.0, alpha: activeHighlight ? 0.80 : 0.56)
+        if isSelected {
+            layer.borderColor = UIColor.systemYellow.withAlphaComponent(0.85).cgColor
+        } else {
+            layer.borderColor = UIColor.white.withAlphaComponent(activeHighlight ? 0.68 : 0.28).cgColor
+        }
     }
     required init?(coder:NSCoder){fatalError("init(coder:) is unavailable")}
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
@@ -168,6 +183,7 @@ final class CustomTouchView: UIButton {
         guard isEnabled, !isHidden else { return }
         touchStarted = true
         if !togglesHeldKeys { press(event?.modifierFlags ?? []) }
+        updateVisualState()
     }
 
     @objc private func up(_ sender: UIButton, event: UIEvent?) {
@@ -176,11 +192,13 @@ final class CustomTouchView: UIButton {
         let flags = event?.modifierFlags ?? []
         guard isEnabled, !isHidden else { release(flags); return }
         performAction(flags)
+        updateVisualState()
     }
 
     @objc private func outside(_ sender: UIButton, event: UIEvent?) {
         touchStarted = false
         if !togglesHeldKeys { release(event?.modifierFlags ?? []) }
+        updateVisualState()
     }
 
     override func accessibilityActivate() -> Bool {
@@ -196,6 +214,7 @@ final class CustomTouchView: UIButton {
         guard buttonHeld else { return }
         buttonHeld = false
         isSelected = false
+        updateVisualState()
         if notify { send(definition.id, definition.keys, false, flags) }
     }
 }

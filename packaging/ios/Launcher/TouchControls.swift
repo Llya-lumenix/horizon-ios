@@ -253,6 +253,77 @@ struct TouchConfiguration: Codable, Equatable {
         }
     }
 
+    /// Applies an ergonomic ZL2-inspired iPad landscape layout while preserving user bindings.
+    mutating func applyZL2iPadPreset(useDpad: Bool? = nil) {
+        if let useDpad { joystick = !useDpad }
+        centres.removeAll()
+        sizes.removeAll()
+        opacities.removeAll()
+
+        // Top-left utility cluster (Esc / F3 / F5 / Tab / Chat / More)
+        centres[String(TouchButton.pause.rawValue)] = TouchCentre(x: 0.055, y: 0.065)
+        sizes[String(TouchButton.pause.rawValue)] = TouchSize(width: 0.11, height: 0.072)
+
+        centres[String(TouchButton.debug.rawValue)] = TouchCentre(x: 0.135, y: 0.065)
+        sizes[String(TouchButton.debug.rawValue)] = TouchSize(width: 0.10, height: 0.072)
+
+        centres[String(TouchButton.perspective.rawValue)] = TouchCentre(x: 0.210, y: 0.065)
+        sizes[String(TouchButton.perspective.rawValue)] = TouchSize(width: 0.10, height: 0.072)
+
+        centres[String(TouchButton.playerList.rawValue)] = TouchCentre(x: 0.055, y: 0.155)
+        sizes[String(TouchButton.playerList.rawValue)] = TouchSize(width: 0.11, height: 0.072)
+
+        centres[String(TouchButton.chat.rawValue)] = TouchCentre(x: 0.135, y: 0.155)
+        sizes[String(TouchButton.chat.rawValue)] = TouchSize(width: 0.10, height: 0.072)
+
+        centres[String(TouchButton.more.rawValue)] = TouchCentre(x: 0.210, y: 0.155)
+        sizes[String(TouchButton.more.rawValue)] = TouchSize(width: 0.10, height: 0.072)
+
+        // Top-right GUI toggle
+        centres[String(TouchButton.hide.rawValue)] = TouchCentre(x: 0.940, y: 0.065)
+        sizes[String(TouchButton.hide.rawValue)] = TouchSize(width: 0.105, height: 0.072)
+
+        // Bottom-left movement cluster (Joystick or D-pad)
+        centres[String(TouchButton.joystick.rawValue)] = TouchCentre(x: 0.135, y: 0.745)
+        sizes[String(TouchButton.joystick.rawValue)] = TouchSize(width: 0.28, height: 0.28)
+
+        let dpadSize = TouchSize(width: 0.105, height: 0.105)
+        centres[String(TouchButton.forward.rawValue)] = TouchCentre(x: 0.135, y: 0.625)
+        centres[String(TouchButton.back.rawValue)] = TouchCentre(x: 0.135, y: 0.855)
+        centres[String(TouchButton.left.rawValue)] = TouchCentre(x: 0.062, y: 0.740)
+        centres[String(TouchButton.right.rawValue)] = TouchCentre(x: 0.208, y: 0.740)
+        for b in [TouchButton.forward, .back, .left, .right] {
+            sizes[String(b.rawValue)] = dpadSize
+        }
+
+        // Right thumb action cluster (ZL2 ergonomic arc: Inventory E, Attack, Use, Jump, Sneak, Sprint)
+        centres[String(TouchButton.inventory.rawValue)] = TouchCentre(x: 0.735, y: 0.345)
+        sizes[String(TouchButton.inventory.rawValue)] = TouchSize(width: 0.095, height: 0.095)
+
+        centres[String(TouchButton.rightClick.rawValue)] = TouchCentre(x: 0.855, y: 0.485)
+        sizes[String(TouchButton.rightClick.rawValue)] = TouchSize(width: 0.118, height: 0.108)
+
+        centres[String(TouchButton.leftClick.rawValue)] = TouchCentre(x: 0.855, y: 0.630)
+        sizes[String(TouchButton.leftClick.rawValue)] = TouchSize(width: 0.118, height: 0.108)
+
+        centres[String(TouchButton.middleClick.rawValue)] = TouchCentre(x: 0.750, y: 0.560)
+        sizes[String(TouchButton.middleClick.rawValue)] = TouchSize(width: 0.092, height: 0.088)
+
+        centres[String(TouchButton.jump.rawValue)] = TouchCentre(x: 0.935, y: 0.785)
+        sizes[String(TouchButton.jump.rawValue)] = TouchSize(width: 0.115, height: 0.115)
+
+        centres[String(TouchButton.sneak.rawValue)] = TouchCentre(x: 0.820, y: 0.825)
+        sizes[String(TouchButton.sneak.rawValue)] = TouchSize(width: 0.105, height: 0.105)
+
+        centres[String(TouchButton.sprint.rawValue)] = TouchCentre(x: 0.935, y: 0.625)
+        sizes[String(TouchButton.sprint.rawValue)] = TouchSize(width: 0.092, height: 0.092)
+
+        for b in TouchButton.allCases {
+            opacities[String(b.rawValue)] = 0.88
+        }
+        showControls = true
+    }
+
     func snapshot() -> ([Float], UInt32) {
         let points = TouchButton.allCases.flatMap { b -> [Float] in
             guard let c = centres[String(b.rawValue)], c.valid else { return [.nan, .nan] }
@@ -353,10 +424,11 @@ struct TouchControlsSettings: View {
 }
 
 @MainActor
-func presentTouchEditor() {
+func presentTouchEditor(fromGame: Bool = false) {
     guard let presenter = gameViewController() else { return }
     let host = TouchEditorController(rootView: AnyView(EmptyView()))
-    host.modalPresentationStyle = .fullScreen
+    host.modalPresentationStyle = fromGame ? .overFullScreen : .fullScreen
+    host.view.backgroundColor = fromGame ? .clear : .black
     let previous = presenter.view.window?.windowScene?.interfaceOrientation ?? .portrait
     let restore: UIInterfaceOrientationMask
     switch previous {
@@ -365,15 +437,127 @@ func presentTouchEditor() {
     case .portraitUpsideDown: restore = .portraitUpsideDown
     default: restore = .portrait
     }
-    host.rootView = AnyView(TouchLayoutEditor(initial: TouchPreferences.shared.configuration) { [weak host] saved in
+    host.rootView = AnyView(TouchLayoutEditor(initial: TouchPreferences.shared.configuration, liveBackdrop: fromGame) { [weak host] saved in
         guard let host else { return }
         if let saved { TouchPreferences.shared.save(saved) }
         let scene = host.view.window?.windowScene
         host.dismiss(animated: true) {
-            turn(scene, to: UIDevice.current.userInterfaceIdiom == .pad ? restore : .portrait)
+            if !fromGame {
+                turn(scene, to: UIDevice.current.userInterfaceIdiom == .pad ? restore : .portrait)
+            }
         }
     })
     presenter.present(host, animated: true)
+}
+
+@MainActor
+func presentZL2QuickMenu() {
+    guard let presenter = gameViewController() else { return }
+    let host = ZL2QuickMenuController(rootView: AnyView(EmptyView()))
+    host.modalPresentationStyle = .overFullScreen
+    host.view.backgroundColor = .clear
+    host.rootView = AnyView(ZL2QuickMenuSheet(
+        onDismiss: { [weak host] in
+            host?.dismiss(animated: true)
+        },
+        onOpenEditor: { [weak host] in
+            host?.dismiss(animated: false) {
+                presentTouchEditor(fromGame: true)
+            }
+        }
+    ))
+    presenter.present(host, animated: true)
+}
+
+private final class ZL2QuickMenuController: UIHostingController<AnyView> {
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
+    override var prefersStatusBarHidden: Bool { true }
+}
+
+private struct ZL2QuickMenuSheet: View {
+    @ObservedObject private var preferences = TouchPreferences.shared
+    let onDismiss: () -> Void
+    let onOpenEditor: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.45)
+                .ignoresSafeArea()
+                .onTapGesture { onDismiss() }
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Label("控制中心 (ZL2 风格)", systemImage: "slider.horizontal.3")
+                        .font(.headline.weight(.semibold))
+                    Spacer()
+                    Button(action: onDismiss) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(.white.opacity(0.75))
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    Button(action: onOpenEditor) {
+                        Label("编辑键位布局", systemImage: "hand.draw")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(Color.accentColor.opacity(0.85), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    Button {
+                        var c = preferences.configuration
+                        c.applyZL2iPadPreset()
+                        preferences.save(c)
+                    } label: {
+                        Label("套用 iPad 预设", systemImage: "ipad.landscape")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                }
+
+                Divider().overlay(Color.white.opacity(0.15))
+
+                VStack(spacing: 10) {
+                    Picker("移动方式", selection: Binding(
+                        get: { preferences.configuration.joystick },
+                        set: { value in var c = preferences.configuration; c.joystick = value; preferences.save(c) }
+                    )) {
+                        Text("十字键 (D-Pad)").tag(false)
+                        Text("摇杆 (Joystick)").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+
+                    Toggle("显示虚拟按键", isOn: Binding(
+                        get: { preferences.configuration.showControls },
+                        set: { value in var c = preferences.configuration; c.showControls = value; preferences.save(c) }
+                    ))
+                    Toggle("菜单虚拟鼠标", isOn: Binding(
+                        get: { preferences.configuration.virtualMouse },
+                        set: { value in var c = preferences.configuration; c.virtualMouse = value; preferences.save(c) }
+                    ))
+                    Toggle("滑选快捷栏", isOn: Binding(
+                        get: { preferences.configuration.slideableHotbar },
+                        set: { value in var c = preferences.configuration; c.slideableHotbar = value; preferences.save(c) }
+                    ))
+                    Toggle("点击/长按世界交互", isOn: Binding(
+                        get: { preferences.configuration.mouseGestures },
+                        set: { value in var c = preferences.configuration; c.mouseGestures = value; preferences.save(c) }
+                    ))
+                }
+                .font(.subheadline)
+            }
+            .padding(18)
+            .frame(maxWidth: 380)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+            .foregroundStyle(.white)
+            .preferredColorScheme(.dark)
+            .shadow(color: .black.opacity(0.45), radius: 24, y: 10)
+        }
+    }
 }
 
 private final class TouchEditorController: UIHostingController<AnyView> {
@@ -394,9 +578,11 @@ private struct TouchLayoutEditor: View {
     @State private var selected: TouchButton?
     @State private var confirmReset = false
     @State private var editingCustom: UUID?
+    @State private var showGrid = true
+    let liveBackdrop: Bool
     let finish: (TouchConfiguration?) -> Void
-    init(initial: TouchConfiguration, finish: @escaping (TouchConfiguration?) -> Void) {
-        _draft = State(initialValue: initial); self.finish = finish
+    init(initial: TouchConfiguration, liveBackdrop: Bool = false, finish: @escaping (TouchConfiguration?) -> Void) {
+        _draft = State(initialValue: initial); self.liveBackdrop = liveBackdrop; self.finish = finish
     }
     @State private var toolbarCentre: CGPoint?
     @State private var toolbarStart: CGPoint?
@@ -412,30 +598,60 @@ private struct TouchLayoutEditor: View {
             let scale = metrics.pointsPerUnit
             let toolbar = TouchEditorToolbarGeometry(canvas: geometry.size)
             ZStack(alignment: .topLeading) {
-                Color.black
-                Rectangle().stroke(Color.white.opacity(0.2), lineWidth: 1)
+                (liveBackdrop ? Color.black.opacity(0.48) : Color.black)
+                if showGrid {
+                    Path { path in
+                        let step: CGFloat = 40
+                        var x: CGFloat = step
+                        while x < width {
+                            path.move(to: CGPoint(x: x, y: 0))
+                            path.addLine(to: CGPoint(x: x, y: height))
+                            x += step
+                        }
+                        var y: CGFloat = step
+                        while y < height {
+                            path.move(to: CGPoint(x: 0, y: y))
+                            path.addLine(to: CGPoint(x: width, y: y))
+                            y += step
+                        }
+                    }
+                    .stroke(Color.white.opacity(0.08), lineWidth: 0.5)
+                    .allowsHitTesting(false)
+                }
+                Rectangle().stroke(Color.white.opacity(0.28), lineWidth: 1)
                     .frame(width: 182 * scale, height: 22 * scale)
                     .position(x: (gui.width / 2) * scale, y: (gui.height - 11) * scale)
                     .allowsHitTesting(false)
                     ForEach(draft.buttons) { button in
                         let r = draft.rect(button, in: gui)
+                        let corner = min(10, min(r.width, r.height) * scale * 0.22)
                         Text(button == .joystick ? "" : button.title)
                             .multilineTextAlignment(.center)
                             .font(.system(size: max(12, r.height * scale * 0.28), weight: .semibold))
                             .opacity(button == .joystick ? 0 : 1)
                             .frame(width: r.width * scale, height: r.height * scale)
                             .background {
-                                if button == .joystick { Circle().fill(selected == button ? Color.accentColor.opacity(0.3) : Color.white.opacity(0.18)).frame(width:r.width * scale * 0.75,height:r.height * scale * 0.75) }
-                                else { RoundedRectangle(cornerRadius: r.height * scale * 0.2).fill(selected == button ? Color.accentColor.opacity(0.45) : Color.white.opacity(0.18)) }
+                                if button == .joystick {
+                                    Circle()
+                                        .fill(selected == button ? Color.accentColor.opacity(0.38) : Color(red: 18/255, green: 20/255, blue: 26/255).opacity(0.55))
+                                        .frame(width: r.width * scale * 0.75, height: r.height * scale * 0.75)
+                                } else {
+                                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                                        .fill(selected == button ? Color.accentColor.opacity(0.48) : Color(red: 18/255, green: 20/255, blue: 26/255).opacity(0.58))
+                                }
                             }
                             .overlay {
                                 if button == .joystick {
-                                    if selected == button { Circle().stroke(.white.opacity(0.6)).frame(width:r.width * scale * 0.75,height:r.height * scale * 0.75) }
-                                    Circle().fill(.black)
-                                        .frame(width: min(r.width,r.height) * scale * 0.25,
-                                               height: min(r.width,r.height) * scale * 0.25)
+                                    Circle()
+                                        .stroke(selected == button ? Color.accentColor : Color.white.opacity(0.38), lineWidth: selected == button ? 2 : 1)
+                                        .frame(width: r.width * scale * 0.75, height: r.height * scale * 0.75)
+                                    Circle().fill(Color.white.opacity(0.8))
+                                        .frame(width: min(r.width, r.height) * scale * 0.28,
+                                               height: min(r.width, r.height) * scale * 0.28)
+                                } else {
+                                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                                        .stroke(selected == button ? Color.accentColor : Color.white.opacity(0.32), lineWidth: selected == button ? 2 : 1)
                                 }
-                                else { RoundedRectangle(cornerRadius:r.height * scale * 0.2).stroke(.white.opacity(0.6)) }
                             }
                             .opacity(draft.opacity(button))
                             .clipShape(Rectangle())
@@ -494,6 +710,14 @@ private struct TouchLayoutEditor: View {
                 }
                 if !toolbar.compact { Spacer(minLength: 4) }
                 Menu {
+                    Button("套用 ZL2 iPad 预设 (Apply ZL2 Preset)") {
+                        draft.applyZL2iPadPreset()
+                        selected = nil
+                    }
+                    Button(showGrid ? "隐藏对齐网格" : "显示对齐网格") {
+                        showGrid.toggle()
+                    }
+                    Divider()
                     Button("Add custom button") {var button=CustomTouchButton();button.centre=TouchCentre(x:0.5,y:0.75);draft.customButtons.append(button);editingCustom=button.id}
                     ForEach(draft.customButtons) { button in Button(button.name){editingCustom=button.id} }
                     ForEach(draft.buttons) { button in
@@ -556,7 +780,7 @@ private struct TouchLayoutEditor: View {
             }
         }
         .ignoresSafeArea()
-        .background(Color.black)
+        .background(liveBackdrop ? Color.clear : Color.black)
         .foregroundStyle(.white).preferredColorScheme(.dark)
         .sheet(isPresented:Binding(get:{editingCustom != nil},set:{if !$0 {editingCustom=nil}})) {
             NavigationStack {
@@ -683,6 +907,7 @@ final class TouchGestureBridge: NSObject, UIGestureRecognizerDelegate {
     private var recognizers: [UIGestureRecognizer] = []
     private var customViews: [UUID:CustomTouchView] = [:]
     private let customHolds=CustomTouchHolds()
+    private var zl2Pill: ZL2MenuPillView?
     private var customPressed = Set<Int>()
     var customModifierBits: UInt32 {
         (customPressed.contains(340)||customPressed.contains(344) ? 1 : 0)
@@ -731,6 +956,8 @@ final class TouchGestureBridge: NSObject, UIGestureRecognizerDelegate {
             button.removeFromSuperview()
         }
         customViews.removeAll()
+        zl2Pill?.removeFromSuperview()
+        zl2Pill = nil
         if let surface { for recognizer in recognizers { surface.removeGestureRecognizer(recognizer) } }
         surface = view
         let tap = TouchSurfaceTap(target: self, action: #selector(tapped(_:)))
@@ -761,6 +988,7 @@ final class TouchGestureBridge: NSObject, UIGestureRecognizerDelegate {
     func suspend() {
         active = false
         for button in customViews.values { button.isHidden = true }
+        zl2Pill?.isHidden = true
         discardInput()
         needsEngineReset = true
     }
@@ -889,6 +1117,24 @@ final class TouchGestureBridge: NSObject, UIGestureRecognizerDelegate {
             button.frame=CGRect(x:rect.minX*unit,y:rect.minY*unit,width:rect.width*unit,height:rect.height*unit)
             button.layer.opacity = config.showControls && !hideCustomPaint ? Float(definition.effectiveOpacity) : 0
         }
+        updateZL2Pill(on: surface)
+    }
+
+    private func updateZL2Pill(on surface: UIView) {
+        if zl2Pill == nil {
+            let pill = ZL2MenuPillView {
+                Task { @MainActor in presentZL2QuickMenu() }
+            }
+            surface.addSubview(pill)
+            zl2Pill = pill
+        }
+        guard let pill = zl2Pill else { return }
+        let shouldShow = active && !noWorld && !hideCustomPaint
+        pill.isHidden = !shouldShow
+        if shouldShow {
+            pill.layoutIfNeededIn(surface.bounds)
+            surface.bringSubviewToFront(pill)
+        }
     }
     private func point(_ location: CGPoint) -> CGPoint {
         guard let surface, surface.bounds.width > 0, surface.bounds.height > 0 else { return .zero }
@@ -930,7 +1176,7 @@ final class TouchGestureBridge: NSObject, UIGestureRecognizerDelegate {
         // Menu scrolling cancels UIKit touches. During play those same touches
         // own camera movement, so rejecting them in the handler is too late.
         if gestureRecognizer is UIPanGestureRecognizer && playing { return false }
-        if touch.view is CustomTouchView {return false}
+        if touch.view is CustomTouchView || touch.view is ZL2MenuPillView {return false}
         let location = touch.location(in: surface), p = point(location)
         let configuration = configuration()
         let visible = configuration.buttons.filter { button in
@@ -1147,3 +1393,66 @@ final class TouchHotbarTracker: UIGestureRecognizer {
 
 @_cdecl("horizon_touch_modifiers_v1")
 public func horizonTouchModifiers() -> UInt32 { TouchGestureBridge.shared.customModifierBits }
+
+/// Sleek draggable ZL2-style top floating pill that opens the in-game control center.
+final class ZL2MenuPillView: UIButton {
+    private let onTap: () -> Void
+    private var hasCustomPosition = false
+    private var dragOrigin = CGPoint.zero
+
+    init(onTap: @escaping () -> Void) {
+        self.onTap = onTap
+        super.init(frame: CGRect(x: 0, y: 0, width: 88, height: 30))
+        setTitle("☰ 控制", for: .normal)
+        setTitleColor(UIColor.white.withAlphaComponent(0.95), for: .normal)
+        titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        backgroundColor = UIColor(red: 18.0/255.0, green: 20.0/255.0, blue: 26.0/255.0, alpha: 0.64)
+        layer.cornerRadius = 15
+        layer.cornerCurve = .continuous
+        layer.borderColor = UIColor.white.withAlphaComponent(0.28).cgColor
+        layer.borderWidth = 1
+        accessibilityIdentifier = "zl2-in-game-menu-pill"
+        addTarget(self, action: #selector(handleTap), for: .touchUpInside)
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        addGestureRecognizer(pan)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        if event?.allTouches?.contains(where: { $0.type == .indirectPointer }) == true { return false }
+        return super.point(inside: point, with: event)
+    }
+
+    func layoutIfNeededIn(_ bounds: CGRect) {
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        if !hasCustomPosition {
+            center = CGPoint(x: bounds.midX, y: max(24, bounds.minY + 24))
+        } else {
+            center = CGPoint(
+                x: min(bounds.maxX - frame.width / 2 - 6, max(bounds.minX + frame.width / 2 + 6, center.x)),
+                y: min(bounds.maxY - frame.height / 2 - 6, max(bounds.minY + frame.height / 2 + 6, center.y))
+            )
+        }
+    }
+
+    @objc private func handleTap() {
+        onTap()
+    }
+
+    @objc private func handlePan(_ sender: UIPanGestureRecognizer) {
+        guard let parent = superview else { return }
+        switch sender.state {
+        case .began:
+            dragOrigin = center
+        case .changed:
+            let delta = sender.translation(in: parent)
+            hasCustomPosition = true
+            let nextX = min(parent.bounds.maxX - frame.width / 2 - 6, max(parent.bounds.minX + frame.width / 2 + 6, dragOrigin.x + delta.x))
+            let nextY = min(parent.bounds.maxY - frame.height / 2 - 6, max(parent.bounds.minY + frame.height / 2 + 6, dragOrigin.y + delta.y))
+            center = CGPoint(x: nextX, y: nextY)
+        default:
+            break
+        }
+    }
+}
