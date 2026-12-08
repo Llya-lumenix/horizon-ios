@@ -1237,16 +1237,27 @@ pub fn touch_control(atlas: &HudAtlas, batch: &mut HudBatch, r: [f32; 4], label:
     let mut ui = Ui::new(atlas, batch, (0.0, 0.0));
     let k = scale / ui.density;
     let [x, y, w, h] = r.map(|v| v * k);
+    let radius = (w.min(h) * 0.22).min(10.0 * k);
+    let border = (1.1 * k).min(w.min(h) * 0.1);
+    // ZL2-style frosted dark rounded rectangle with crisp subtle border.
     ui.rounded(
         x,
         y,
         w,
         h,
-        w.min(h) / 2.0,
-        crate::hud::rgba(0, 0, 0, if held { 120 } else { 77 }),
+        radius,
+        crate::hud::rgba(255, 255, 255, if held { 175 } else { 76 }),
     );
-    let size = (h / if label.contains('\n') { 3.0 } else { 2.8 })
-        .min(w / label.lines().map(str::len).max().unwrap_or(1) as f32 * 1.6);
+    ui.rounded(
+        x + border,
+        y + border,
+        (w - border * 2.0).max(1.0),
+        (h - border * 2.0).max(1.0),
+        (radius - border).max(1.0),
+        crate::hud::rgba(18, 20, 26, if held { 195 } else { 136 }),
+    );
+    let size = (h / if label.contains('\n') { 3.0 } else { 2.7 })
+        .min(w / label.lines().map(str::len).max().unwrap_or(1) as f32 * 1.55);
     let count = label.lines().count() as f32;
     for (i, line) in label.lines().enumerate() {
         ui.text_centered(
@@ -1254,7 +1265,7 @@ pub fn touch_control(atlas: &HudAtlas, batch: &mut HudBatch, r: [f32; 4], label:
             size,
             x + w / 2.0,
             y + (h - count * size * 1.45) / 2.0 + i as f32 * size * 1.45,
-            crate::hud::rgba(255, 255, 255, 255),
+            crate::hud::rgba(255, 255, 255, if held { 255 } else { 242 }),
             line,
         );
     }
