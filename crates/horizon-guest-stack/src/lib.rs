@@ -46,7 +46,14 @@ pub fn prepare_main() {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "ios")]
+fn prepare() -> std::io::Result<()> {
+    // iOS fixes the main thread stack to 1 MiB and does not apply macOS -stack_size link flags.
+    // Worker threads spawned via `builder()` still reserve the guest stack as needed.
+    Ok(())
+}
+
+#[cfg(all(not(target_os = "linux"), not(target_os = "ios")))]
 fn prepare() -> std::io::Result<()> {
     // Executable link settings reserve the same stack on Windows and macOS.
     inspect_current().map_err(std::io::Error::other)
