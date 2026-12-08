@@ -2076,19 +2076,28 @@ fn draw_amethyst_control(
     let start = batch.vertices.len();
     if c == Control::Joystick {
         let centre = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+        let outer_r = r[2] * 0.375 + 0.25;
+        // ZL2-style outer ring + frosted dark base + visible light thumb knob.
         horizon_client::ui_theme::touch_disc(
             atlas,
             batch,
             centre,
-            r[2] * 0.375 + 0.25,
-            rgba(0, 0, 0, 77),
+            outer_r + 1.0,
+            rgba(255, 255, 255, if held { 145 } else { 72 }),
+        );
+        horizon_client::ui_theme::touch_disc(
+            atlas,
+            batch,
+            centre,
+            outer_r,
+            rgba(18, 20, 26, if held { 155 } else { 118 }),
         );
         horizon_client::ui_theme::touch_disc(
             atlas,
             batch,
             point.unwrap_or(centre),
-            r[2] / 8.0,
-            rgba(0, 0, 0, 255),
+            r[2] * 0.145,
+            rgba(255, 255, 255, if held { 235 } else { 185 }),
         );
     } else {
         let label = match c {
